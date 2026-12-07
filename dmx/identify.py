@@ -13,7 +13,7 @@
 pyftdi needs the libusb C library, which macOS does not have: `brew install libusb` first.
 Step 2 works without it (it uses macOS's built-in FTDI serial driver).
 
-usage:  uv run identify.py
+usage:  uv run identify.py            (or: uv run identify.py COM3 / /dev/ttyUSB0)
 """
 import glob
 import time
@@ -26,7 +26,8 @@ except Exception as e:  # no libusb, no device, or permissions
     print(f"   could not list ({type(e).__name__}: {e}). Is libusb installed (brew install libusb)?")
 
 print("\n2. Enttec Pro 'get serial number' on the serial port:")
-ports = sorted(glob.glob("/dev/cu.usbserial-*"))
+import os, sys
+ports = [sys.argv[1]] if len(sys.argv) > 1 else [os.environ["DMX_PORT"]] if os.environ.get("DMX_PORT") else sorted(glob.glob("/dev/cu.usbserial-*")) + sorted(glob.glob("/dev/ttyUSB*"))
 if not ports:
     print("   no /dev/cu.usbserial-* port: is the cable plugged in?")
 else:

@@ -15,6 +15,7 @@ usage (from this folder):
   uv run dmx.py raw 1=255 2=255              any channels, the rest 0
   uv run dmx.py chase [--secs 10] [--step 0.4] [--addr 1 8]
   uv run dmx.py off                          blackout
+  add --port /dev/cu.usbserial-XXXX (or COM3 on Windows) before the command to pick the cable
 
 Pars: U'King ZQ01082 (36W RGB) set to d001 on the display. Channel map confirmed on
 December 7, 2026: 1 dimmer, 2 red, 3 green, 4 blue (5 to 7 not yet mapped). For more
@@ -22,6 +23,7 @@ pars, give each its own address 7 apart (d001, d008, d015, ...) and pass them to
 """
 import argparse
 import glob
+import os
 import sys
 import time
 
@@ -36,10 +38,15 @@ COLORS = {
 CHASE = ["red", "green", "blue", "yellow", "cyan", "magenta", "white"]
 
 
-def find_port():
-    ports = sorted(glob.glob("/dev/cu.usbserial-*"))
+def find_port(explicit=None):
+    """--port, then $DMX_PORT, then the first macOS / Linux FTDI serial port."""
+    port = explicit or os.environ.get("DMX_PORT")
+    if port:
+        return port
+    ports = sorted(glob.glob("/dev/cu.usbserial-*")) + sorted(glob.glob("/dev/ttyUSB*"))
     if not ports:
-        sys.exit("No USB-DMX cable found (no /dev/cu.usbserial-*). Is it plugged in?")
+        sys.exit("No USB-DMX cable found (no /dev/cu.usbserial-* or /dev/ttyUSB*). Is it plugged in? "
+                 "On Windows pass --port COM3 (see Device Manager for the number).")
     return ports[0]
 
 
@@ -90,9 +97,10 @@ def main():
     for sp in (c, s, ch):
         sp.add_argument("--addr", type=int, nargs="+", default=[1], help="start addresses of the pars (default 1)")
         sp.add_argument("--dim", type=int, default=255, help="master dimmer 0-255 (default 255)")
+    p.add_argument("--port", help="serial port (default: $DMX_PORT, else the first /dev/cu.usbserial-* or /dev/ttyUSB*)")
     a = p.parse_args()
 
-    w = Widget()
+    w = Widget(find_port(a.port))
     try:
         if a.cmd == "info":
             print("port:", w.port)

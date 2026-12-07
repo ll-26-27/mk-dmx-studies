@@ -47,9 +47,99 @@ The DSD TECH SH-RS09B we bought is listed and sold like an Open DMX cable, and w
 
 Careful: two related 36-LED par manuals we found online (YeeSite and LaluceNatz) use `A001` for DMX and treat `d001` differently. On the ZQ01082 there is no `A` code; `d001` is DMX.
 
-## Quick start
+## Setup from scratch (students start here)
 
-You need a Mac (Linux should work with a different port name), Chrome, [uv](https://docs.astral.sh/uv/) for the Python, and Node 22+ with pnpm for the app.
+Tested on macOS (Apple Silicon) with the DSD TECH SH-RS09B cable and a U'King ZQ01082 par. Do the steps in order; each one says how to tell it worked.
+
+**1. Install Homebrew** (the Mac package manager), if you don't have it. In Terminal:
+
+```
+brew --version
+```
+
+If that prints a version, skip ahead. If it says `command not found`, install Homebrew with the one-line command on [brew.sh](https://brew.sh), then follow the "Next steps" it prints at the end (on Apple Silicon it asks you to add `/opt/homebrew/bin` to your PATH). Close and reopen Terminal, and `brew --version` should now work.
+
+**2. Install the tools: uv (Python runner), Node, pnpm, and libusb.**
+
+```
+brew install uv node pnpm libusb
+```
+
+- **libusb** is the C library that lets Python talk to USB devices directly. **macOS does not come with it, and `pip install pyftdi` does not install it**, so without this step `identify.py` cannot list the cable. You only need it to *identify* the cable; sending colours uses macOS's built-in serial driver.
+- Check: `brew list libusb` prints file paths (on Apple Silicon under `/opt/homebrew/Cellar/libusb/`), `node --version` is 22 or higher, and `uv --version` and `pnpm --version` print versions.
+- **Do not install a separate FTDI driver** (the "VCP" driver from ftdichip.com). macOS's built-in one works, and a second driver can fight it.
+
+**3. Get this repo.**
+
+```
+git clone https://github.com/ll-26-27/mk-dmx-studies.git
+cd mk-dmx-studies
+```
+
+**4. Plug in the cable and check the Mac sees it.**
+
+```
+ls /dev/cu.usbserial*
+```
+
+You should see one line like `/dev/cu.usbserial-6A009092` (the letters and numbers are your cable's serial number). If you see nothing, replug the USB end, try another port or adapter, and run it again.
+
+**5. Identify the cable.**
+
+```
+cd dmx
+uv run identify.py
+```
+
+The first run takes a few seconds while uv downloads pyserial and pyftdi into a private environment (nothing is installed globally). A working setup prints both parts:
+
+```
+1. FTDI devices seen through libusb (pyftdi):
+Available interfaces:
+  ftdi://ftdi:232:6A009092/1  (DMX USB PRO)
+
+2. Enttec Pro 'get serial number' on the serial port:
+   /dev/cu.usbserial-6A009092: replied 7e 0a 04 00 92 90 00 84 e7, serial 84009092. It speaks the Pro protocol.
+```
+
+- Part 2 is the one that matters: it means `dmx.py` and the app will drive the light.
+- If part 1 says **could not list … Is libusb installed**: run `brew install libusb` again and check `brew list libusb`. If it is installed but still not found, tell Python where Homebrew keeps it, then rerun: `export DYLD_LIBRARY_PATH="$(brew --prefix libusb)/lib"`.
+- If part 1 prints an empty list, the cable is not plugged in, or another program has it open (close any browser tab connected to it, QLC+, etc.).
+- If part 2 says **no Pro reply**, your cable is a plain Open DMX cable: this repo's tools will not drive it (see "Problems we hit", item 3, and use OLA or QLC+ instead).
+
+**6. Set up the light.** Power the par, press **MENU** until the display shows **`d001`**, press ENTER. Plug the cable's DMX end into the par's **DMX In** (the male 3-pin socket). If you have more pars, chain DMX Out to the next DMX In and give each its own address 7 apart (`d008`, `d015`, …).
+
+**7. First light, from the terminal.**
+
+```
+uv run dmx.py color red        # the par turns red, and stays red after the command ends
+uv run dmx.py chase --secs 5   # colours cycle for 5 seconds
+uv run dmx.py off              # blackout
+```
+
+If nothing happens: is the par on `d001`, is the cable in DMX In, and did step 5 part 2 succeed?
+
+**8. The app, in Chrome.**
+
+```
+cd ../nextjs
+pnpm install
+pnpm dev
+```
+
+Open **http://localhost:3082** in **Chrome** (Safari and Firefox have no Web Serial). Click "Your body drives the lights", then:
+
+1. **Start camera**, and allow camera access when Chrome asks.
+2. **Connect lights**, and choose **DMX USB PRO (cu.usbserial-…)** in Chrome's list (not `cu.Bluetooth-Incoming-Port` or `cu.debug-console`).
+3. Raise your left hand for red, your right hand for blue, open your mouth for green.
+
+Only one program can hold the cable at a time: stop any `dmx.py` command and close other tabs connected to it first. Stop the app with Ctrl-C in Terminal.
+
+**Windows or Linux (untested):** the pages work the same in Chrome. For the Python, Linux ports are `/dev/ttyUSB0` (found automatically; you may need to add yourself to the `dialout` group), and on Windows find the COM number in Device Manager and pass it: `uv run dmx.py --port COM3 color red` (or set `DMX_PORT=COM3`). libusb on Windows needs extra driver setup (Zadig); you can skip `identify.py` part 1 there.
+
+## Quick start (once you're set up)
+
+You need a Mac (Linux should work), Chrome, [uv](https://docs.astral.sh/uv/) for the Python, and Node 22+ with pnpm for the app. If any of that is new, do "Setup from scratch" above first.
 
 ### From the terminal: `dmx/dmx.py`
 
