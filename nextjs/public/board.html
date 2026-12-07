@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DMX Board</title>
+<style>
+:root {
+  --bg: #0d0d0c; --panel: #171715; --panel2: #1f1f1c; --ink: #efeee9; --muted: #9c9a92; --line: #2e2d29;
+  --accent: #fb923c; --ok: #34d399; --bad: #f87171;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+h1 { font-size: 1.4rem; margin: 0; letter-spacing: -0.01em; }
+h2 { font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+.grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; }
+@media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.stack { display: grid; gap: 16px; }
+button { font: inherit; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); cursor: pointer; }
+button:hover { border-color: #4a4843; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #1a0e05; font-weight: 600; }
+button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+button:disabled { opacity: .4; cursor: default; }
+.blackout { background: #2a0f0f; border-color: #5b1d1d; color: #fecaca; font-weight: 700; letter-spacing: .04em; }
+.status { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+.status b { color: var(--ok); font-weight: 600; }
+.status.err b { color: var(--bad); }
+.preview { height: 140px; border-radius: 12px; border: 1px solid var(--line); margin-bottom: 14px; transition: background .08s; display: flex; align-items: flex-end; padding: 10px; font: 12px ui-monospace, Menlo, monospace; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px #000; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
+.swatch { height: 52px; border-radius: 10px; border: 1px solid var(--line); cursor: pointer; display: flex; align-items: flex-end; justify-content: center; font-size: 11px; padding-bottom: 4px; color: rgba(255,255,255,.85); text-shadow: 0 1px 2px #000; }
+.sliders { display: grid; grid-template-columns: 74px 1fr 46px; gap: 10px 12px; align-items: center; }
+.sliders label { color: var(--muted); font-size: .88rem; }
+.sliders output { font: 13px ui-monospace, Menlo, monospace; text-align: right; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+input[type=color] { width: 44px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: none; padding: 2px; }
+input[type=number], input[type=text] { font: inherit; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 80px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pars { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.par { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel2); font: 13px ui-monospace, Menlo, monospace; cursor: pointer; user-select: none; }
+.par .dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #555; }
+.par.sel { border-color: var(--accent); }
+.par .x { color: var(--muted); margin-left: 4px; }
+.small { font-size: .82rem; color: var(--muted); }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; }
+.slot { text-align: center; font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-radius: 5px; padding: 2px 0; }
+.slot .n { color: var(--muted); font-size: 9px; display: block; }
+.slot.hot { border-color: var(--accent); }
+details summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>DMX Board</h1>
+    <div class="status" id="status">not connected · click Connect and choose the <code>usbserial</code> / DMX USB PRO device</div>
+  </div>
+  <div class="row">
+    <button class="primary" id="connect">Connect</button>
+    <button id="disconnect" disabled>Disconnect</button>
+    <button class="blackout" id="blackout" disabled>BLACKOUT</button>
+  </div>
+</header>
+
+<div class="grid">
+  <div class="stack">
+    <section class="panel">
+      <h2>Colour · applies to the selected pars</h2>
+      <div class="preview" id="preview">r 0 · g 0 · b 0 · dimmer 255</div>
+      <div class="swatches" id="swatches"></div>
+      <div style="height:14px"></div>
+      <div class="sliders">
+        <label for="dim">dimmer</label><input type="range" id="dim" min="0" max="255" value="255"><output id="dimOut">255</output>
+        <label for="r">red</label><input type="range" id="r" min="0" max="255" value="0"><output id="rOut">0</output>
+        <label for="g">green</label><input type="range" id="g" min="0" max="255" value="0"><output id="gOut">0</output>
+        <label for="b">blue</label><input type="range" id="b" min="0" max="255" value="0"><output id="bOut">0</output>
+      </div>
+      <div class="row" style="margin-top:12px"><label class="small" for="picker">pick any colour</label><input type="color" id="picker" value="#000000"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Chase</h2>
+      <div class="row">
+        <button id="chase">Start chase</button>
+        <label class="small">step <input type="range" id="speed" min="60" max="2000" value="400" style="width:160px;vertical-align:middle"> <span id="speedOut">400 ms</span></label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label class="small"><input type="radio" name="cmode" value="together" checked> all pars together</label>
+        <label class="small"><input type="radio" name="cmode" value="across"> across the pars (needs 2+ pars at different addresses)</label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label class="small"><input type="checkbox" id="fade"> fade between colours</label>
+      </div>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="panel">
+      <h2>Pars · click to select, 7 channels apart</h2>
+      <div class="row">
+        <input type="number" id="newAddr" min="1" max="506" value="8">
+        <button id="addPar">Add par</button>
+        <button id="selAll">Select all</button>
+      </div>
+      <div class="pars" id="pars"></div>
+      <p class="small" style="margin-bottom:0">Each par's display address (d001, d008, d015 …) is its first channel. Pars at the same address always match.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Explore channels 5–7 (not yet mapped)</h2>
+      <div class="sliders">
+        <label for="c5">ch +4</label><input type="range" id="c5" min="0" max="255" value="0"><output id="c5Out">0</output>
+        <label for="c6">ch +5</label><input type="range" id="c6" min="0" max="255" value="0"><output id="c6Out">0</output>
+        <label for="c7">ch +6</label><input type="range" id="c7" min="0" max="255" value="0"><output id="c7Out">0</output>
+      </div>
+      <p class="small" style="margin-bottom:0">On a par at d001 these are channels 5, 6 and 7. Likely strobe, a program or mode, and speed: move one at a time and note what it does. Back to 0 for plain colour.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Frame being sent · first 28 channels</h2>
+      <div class="slots" id="slots"></div>
+      <p class="small" style="margin-bottom:0" id="sentInfo">nothing sent yet</p>
+    </section>
+  </div>
+</div>
+
+<details style="margin-top:18px"><summary>How this works</summary>
+<p class="small">The DSD TECH cable reports itself as a "DMX USB PRO": it has its own chip that makes the DMX signal and keeps repeating the last frame. This page sends it Enttec Pro packets through Chrome's Web Serial (<code>7E 06 len_lo len_hi 00 ch1 … ch512 E7</code>). A colour change is one packet; the chase sends one every step. Only one program can hold the cable at a time, so quit any <code>dmx.py</code> run before connecting here. Pars: U'King ZQ01082, channel 1 dimmer, 2 red, 3 green, 4 blue (confirmed December 7, 2026).</p>
+</details>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const COLORS = [
+    ["red",255,0,0],["orange",255,80,0],["amber",255,150,0],["yellow",255,255,0],["lime",120,255,0],["green",0,255,0],
+    ["cyan",0,255,255],["sky",0,120,255],["blue",0,0,255],["purple",120,0,255],["magenta",255,0,255],["pink",255,40,120],
+    ["warm",255,160,60],["white",255,255,255],["off",0,0,0],
+  ];
+  const CHASE = ["red","green","blue","yellow","cyan","magenta","white"].map(n => COLORS.find(c => c[0] === n));
+
+  // state: each par has its own colour so "across" chases can differ per par
+  let pars = [{ addr: 1, r: 0, g: 0, b: 0, sel: true }];
+  let port = null, writer = null, chasing = false, chaseTimer = null, sends = 0, blackout = false, sendQueued = false, busy = false;
+
+  const status = (html, err) => { $("status").innerHTML = html; $("status").classList.toggle("err", !!err); };
+
+  // ---- the frame ----
+  function buildFrame() {
+    const u = new Uint8Array(512);
+    if (blackout) return u;
+    const dim = +$("dim").value, c5 = +$("c5").value, c6 = +$("c6").value, c7 = +$("c7").value;
+    for (const p of pars) { const i = p.addr - 1; u.set([dim, p.r, p.g, p.b, c5, c6, c7].slice(0, Math.max(0, 512 - i)), i); }
+    return u;
+  }
+  function packet(frame) {
+    const n = frame.length + 1;
+    const pk = new Uint8Array(n + 5);
+    pk.set([0x7E, 6, n & 0xFF, n >> 8, 0], 0); pk.set(frame, 5); pk[pk.length - 1] = 0xE7;
+    return pk;
+  }
+  async function flush() {
+    if (busy) { sendQueued = true; return; }
+    busy = true;
+    do {
+      sendQueued = false;
+      const frame = buildFrame();
+      drawSlots(frame);
+      if (writer) {
+        try { await writer.write(packet(frame)); sends++; $("sentInfo").textContent = `${sends} frames sent · last at ${new Date().toLocaleTimeString()}`; }
+        catch (e) { status(`<b>error</b> · ${e.message}`, true); }
+      }
+    } while (sendQueued);
+    busy = false;
+  }
+  const send = () => { flush(); };
+
+  // ---- UI ----
+  function drawSlots(frame) {
+    const box = $("slots"); box.innerHTML = "";
+    const hot = new Set(); pars.forEach(p => { for (let k = 0; k < 7; k++) hot.add(p.addr + k); });
+    for (let ch = 1; ch <= 28; ch++) { const d = document.createElement("div"); d.className = "slot" + (hot.has(ch) ? " hot" : ""); d.innerHTML = `<span class="n">${ch}</span>${frame[ch - 1]}`; box.appendChild(d); }
+  }
+  function drawPars() {
+    const box = $("pars"); box.innerHTML = "";
+    const dim = +$("dim").value / 255;
+    pars.forEach((p, i) => {
+      const el = document.createElement("div"); el.className = "par" + (p.sel ? " sel" : "");
+      el.innerHTML = `<span class="dot" style="background:rgb(${p.r*dim},${p.g*dim},${p.b*dim})"></span>d${String(p.addr).padStart(3,"0")}${pars.length > 1 ? '<span class="x" title="remove">×</span>' : ""}`;
+      el.onclick = e => { if (e.target.classList.contains("x")) { pars.splice(i, 1); } else { p.sel = !p.sel; } syncSliders(); drawPars(); };
+      box.appendChild(el);
+    });
+  }
+  function current() { return pars.find(p => p.sel) || pars[0]; }
+  function syncSliders() {
+    const p = current();
+    ["r","g","b"].forEach(k => { $(k).value = p[k]; $(k + "Out").textContent = p[k]; });
+    $("picker").value = "#" + [p.r, p.g, p.b].map(v => v.toString(16).padStart(2, "0")).join("");
+    paintPreview();
+  }
+  function paintPreview() {
+    const p = current(), d = +$("dim").value / 255;
+    $("preview").style.background = `rgb(${p.r*d},${p.g*d},${p.b*d})`;
+    $("preview").textContent = `r ${p.r} · g ${p.g} · b ${p.b} · dimmer ${$("dim").value}${blackout ? " · BLACKOUT" : ""}`;
+  }
+  function setSelected(r, g, b) {
+    pars.filter(p => p.sel).forEach(p => { p.r = r; p.g = g; p.b = b; });
+    syncSliders(); drawPars(); send();
+  }
+
+  COLORS.forEach(([name, r, g, b]) => {
+    const s = document.createElement("div"); s.className = "swatch"; s.style.background = name === "off" ? "#000" : `rgb(${r},${g},${b})`; s.textContent = name;
+    s.onclick = () => { stopChase(); setSelected(r, g, b); };
+    $("swatches").appendChild(s);
+  });
+  ["r","g","b"].forEach(k => $(k).addEventListener("input", () => { stopChase(); const p = current(); const v = { r: p.r, g: p.g, b: p.b }; v[k] = +$(k).value; setSelected(v.r, v.g, v.b); }));
+  $("dim").addEventListener("input", () => { $("dimOut").textContent = $("dim").value; paintPreview(); drawPars(); send(); });
+  ["c5","c6","c7"].forEach(k => $(k).addEventListener("input", () => { $(k + "Out").textContent = $(k).value; send(); }));
+  $("picker").addEventListener("input", () => { stopChase(); const h = $("picker").value; setSelected(parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)); });
+
+  $("addPar").onclick = () => {
+    const a = Math.max(1, Math.min(506, +$("newAddr").value || 1));
+    if (!pars.some(p => p.addr === a)) pars.push({ addr: a, r: 0, g: 0, b: 0, sel: false });
+    pars.sort((x, y) => x.addr - y.addr);
+    $("newAddr").value = Math.max(...pars.map(p => p.addr)) + 7;
+    drawPars(); send();
+  };
+  $("selAll").onclick = () => { const all = pars.every(p => p.sel); pars.forEach(p => p.sel = !all); drawPars(); syncSliders(); };
+
+  // ---- chase ----
+  $("speed").addEventListener("input", () => { $("speedOut").textContent = $("speed").value + " ms"; });
+  function stopChase() { if (!chasing) return; chasing = false; clearTimeout(chaseTimer); $("chase").textContent = "Start chase"; $("chase").classList.remove("on"); }
+  function startChase() {
+    chasing = true; $("chase").textContent = "Stop chase"; $("chase").classList.add("on");
+    const t0 = performance.now();
+    const tick = () => {
+      if (!chasing) return;
+      const step = +$("speed").value, t = (performance.now() - t0) / step, i = Math.floor(t), frac = t - i;
+      const across = document.querySelector('input[name="cmode"]:checked').value === "across";
+      const fade = $("fade").checked;
+      const targets = across ? pars : pars.filter(p => p.sel).length ? pars.filter(p => p.sel) : pars;
+      targets.forEach((p, k) => {
+        const idx = i + (across ? k : 0), a = CHASE[idx % CHASE.length], b = CHASE[(idx + 1) % CHASE.length];
+        const mix = (x, y) => Math.round(fade ? x + (y - x) * frac : x);
+        p.r = mix(a[1], b[1]); p.g = mix(a[2], b[2]); p.b = mix(a[3], b[3]);
+      });
+      syncSliders(); drawPars(); send();
+      chaseTimer = setTimeout(tick, fade ? 30 : Math.max(30, step / 4));
+    };
+    tick();
+  }
+  $("chase").onclick = () => chasing ? stopChase() : startChase();
+
+  // ---- blackout ----
+  $("blackout").onclick = () => { blackout = !blackout; $("blackout").classList.toggle("on", blackout); $("blackout").textContent = blackout ? "BLACKOUT ON" : "BLACKOUT"; paintPreview(); send(); };
+  document.addEventListener("keydown", e => { if (e.key === "b" && !e.target.matches("input")) $("blackout").click(); });
+
+  // ---- connection ----
+  const setConnected = on => { $("connect").disabled = on; ["disconnect", "blackout"].forEach(id => $(id).disabled = !on); };
+  $("connect").onclick = async () => {
+    if (!("serial" in navigator)) { status("<b>no Web Serial</b> · open this page in Chrome", true); return; }
+    try {
+      port = await navigator.serial.requestPort();
+      await port.open({ baudRate: 57600 });
+      writer = port.writable.getWriter();
+      setConnected(true); status("<b>connected</b> · DMX USB PRO · sending on every change (press b for blackout)");
+      send();
+    } catch (e) { status(`<b>could not connect</b> · ${e.message} · is dmx.py still running?`, true); }
+  };
+  $("disconnect").onclick = async () => {
+    stopChase();
+    try { writer.releaseLock(); await port.close(); } catch (e) {}
+    port = writer = null; setConnected(false); status("not connected · the light keeps the last frame until something else is sent");
+  };
+
+  drawPars(); syncSliders(); drawSlots(buildFrame());
+})();
+</script>
+</body>
+</html>
